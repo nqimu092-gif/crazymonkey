@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>溪頭管理員日常：不要再餵了!</title>
+    <title>"我是野生的，不是你養的"：愛牠就不要餵牠</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
     <style>
@@ -193,6 +193,23 @@
             object-fit: contain;
             display: block;
         }
+
+        .rank-tab {
+            padding: 4px 12px;
+            border-radius: 8px;
+            font-size: 11px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .rank-tab.active {
+            background: #059669;
+            color: white;
+        }
+        .rank-tab:not(.active) {
+            background: rgba(255,255,255,0.5);
+            color: #065f46;
+        }
     </style>
 </head>
 <body>
@@ -238,7 +255,7 @@
             <div class="text-6xl mb-4">🐒</div>
             <h1 class="text-3xl font-black text-emerald-900 mb-2 leading-tight">溪頭獼猴大作戰</h1>
             <p class="text-sm text-gray-700 mb-6 font-bold leading-relaxed">
-                管理員你好！遊客正在違法餵食。<br>
+                管理員你好！溪頭自然教育園區目前有遊客正在違法餵食。<br>
                 點擊沒收掉落的食物。<br>
                 <span class="text-emerald-700 font-black">別讓猴子習慣搶食，維持園區秩序！</span><br>
                 發現猴子靠近遊客區，請立即點擊「驅離」。
@@ -256,13 +273,18 @@
             <div class="bg-emerald-50 border-2 border-emerald-100 rounded-2xl p-4 mb-4 text-left">
                 <p class="text-emerald-800 text-sm font-black leading-relaxed">
                     📢 生態宣導：<br>
-                    <span class="font-bold text-gray-700">禁止餵食野生動物，你手上的食物對他們而言並不健康，甚至會養成猴猴們壞習慣甚至搶食物。</span>
+                    <span class="font-bold text-gray-700">在溪頭，最好的愛是保持距離。透過不投餵、不干擾、不接觸，讓野生動物回歸自然覓食本能，不僅能守護牠們的健康，更能維持人猴和諧與生態永續。您的「收手」，是讓森林回歸原味最重要的守護</span>
                 </p>
             </div>
             <p class="text-gray-700 mb-4 font-bold">沒收成果：<span id="final-score" class="text-3xl text-emerald-600">0</span> 份食物</p>
+            
+            <!-- 排行榜區塊 -->
             <div class="bg-white/50 rounded-2xl p-3 mb-4 border border-white/60">
-                <h3 class="text-[10px] font-black text-emerald-900 mb-2 uppercase tracking-widest border-b border-emerald-200 pb-1">管理員榮譽榜</h3>
-                <ul id="leaderboard" class="text-left text-[11px] space-y-1">
+                <div class="flex justify-center gap-2 mb-2 border-b border-emerald-200 pb-2">
+                    <div id="tab-public" class="rank-tab active">全體排行</div>
+                    <div id="tab-local" class="rank-tab">單機紀錄</div>
+                </div>
+                <ul id="leaderboard" class="text-left text-[11px] space-y-1 h-32 overflow-y-auto">
                     <li class="text-center py-2 text-gray-400 italic">載入紀錄中...</li>
                 </ul>
             </div>
@@ -276,7 +298,7 @@
 <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
     import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
-    import { getFirestore, collection, addDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+    import { getFirestore, collection, addDoc, onSnapshot, query, doc, setDoc } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
     /* =========================================================
        🐒 獼猴圖片與檔名置換區
@@ -290,23 +312,28 @@
     /* ========================================================= */
 
     // Firebase 整合
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'xitou-monkey-v16';
-    let db, auth, user;
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'xitou-monkey-v17';
+    const firebaseConfig = JSON.parse(__firebase_config);
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
 
-    const initFirebase = async () => {
-        if (typeof __firebase_config !== 'undefined') {
-            const app = initializeApp(JSON.parse(__firebase_config));
-            auth = getAuth(app);
-            db = getFirestore(app);
-            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                await signInWithCustomToken(auth, __initial_auth_token);
-            } else {
-                await signInAnonymously(auth);
-            }
-            onAuthStateChanged(auth, (u) => { user = u; loadLeaderboard(); });
+    let user;
+    let leaderboardType = 'public'; // 'public' or 'local'
+    let unsubscribeLeaderboard = null;
+
+    const initAuth = async () => {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+            await signInAnonymously(auth);
         }
+        onAuthStateChanged(auth, (u) => { 
+            user = u;
+            if (u) loadLeaderboard(); 
+        });
     };
-    initFirebase();
+    initAuth();
 
     // 音訊
     let synth, loop;
@@ -337,6 +364,23 @@
     const safetyFill = document.getElementById('safety-fill'), damageOverlay = document.getElementById('damage-overlay');
     const comboContainer = document.getElementById('combo-container'), comboNumber = document.getElementById('combo-number');
     const restartBtn = document.getElementById('restart-btn');
+    const leaderboardEl = document.getElementById('leaderboard');
+
+    // 切換排行榜邏輯
+    document.getElementById('tab-public').addEventListener('click', () => {
+        if (leaderboardType === 'public') return;
+        leaderboardType = 'public';
+        document.getElementById('tab-public').classList.add('active');
+        document.getElementById('tab-local').classList.remove('active');
+        loadLeaderboard();
+    });
+    document.getElementById('tab-local').addEventListener('click', () => {
+        if (leaderboardType === 'local') return;
+        leaderboardType = 'local';
+        document.getElementById('tab-local').classList.add('active');
+        document.getElementById('tab-public').classList.remove('active');
+        loadLeaderboard();
+    });
 
     // 輔助函式：處理檔名空白並生成 img 標籤
     const getMonkeyHTML = (filename, alt) => {
@@ -374,10 +418,8 @@
         const scheduleSpawn = () => {
             if(!isPlaying) return;
             spawnFood();
-            // 隨等級增加多重投餵機率
             if (currentDifficultyLevel >= 3 && Math.random() > 0.5) setTimeout(spawnFood, 250);
             if (currentDifficultyLevel >= 6 && Math.random() > 0.7) setTimeout(spawnFood, 500);
-            
             let baseInt = 2500 / (1 + (currentDifficultyLevel - 1) * 0.35);
             spawnTimer = setTimeout(scheduleSpawn, Math.max(200, baseInt));
         };
@@ -395,7 +437,6 @@
     };
 
     const checkDifficulty = () => {
-        // 優化點：改為每 15 個沒收提升一次難度
         if (score > 0 && score % 15 === 0 && score !== lastLevelUpScore) {
             lastLevelUpScore = score;
             currentDifficultyLevel++;
@@ -432,7 +473,6 @@
             };
             el.addEventListener('mousedown', catchFood); el.addEventListener('touchstart', catchFood);
             entities.appendChild(el);
-            // 稍微提升下墜速度係數
             const spd = (3.5 + Math.random() * 2.5) * (1 + (currentDifficultyLevel - 1) * 0.18);
             foods.push({ id, x, y, el, speed: spd });
         }, 300);
@@ -443,14 +483,11 @@
         const id = Math.random().toString(36).substr(2, 9), x = forcedX !== null ? forcedX : (40 + Math.random() * (window.innerWidth - 80));
         const el = document.createElement('div');
         const mWidth = type === 'bold' ? 95 : 85;
-        
         el.className = `absolute bottom-16 z-20 transition-opacity duration-300 cursor-pointer overflow-hidden`;
         el.style.width = mWidth + 'px';
         el.style.height = mWidth + 'px';
         el.style.left = `${x}px`; 
         el.innerHTML = type === 'cute' ? getMonkeyHTML(MONKEY_CONFIG.normal, '🐒') : getMonkeyHTML(MONKEY_CONFIG.bad, '👹');
-        
-        // 邊界目標鎖定，杜絕抖動
         const targetX = x < window.innerWidth / 2 ? 5 : window.innerWidth - (mWidth + 5);
 
         if (type === 'bold') {
@@ -468,7 +505,6 @@
             el.addEventListener('mousedown', drive); el.addEventListener('touchstart', drive);
         }
         entities.appendChild(el);
-        // 稍微提升猴子移動速度係數
         const spd = type === 'cute' ? (0.8 + Math.random()) : (1.4 + (currentDifficultyLevel - 1) * 0.28);
         monkeys.push({ id, x, el, type, dir: Math.random() > 0.5 ? 1 : -1, speed: spd, hurtTimer: 0, state: 'walking', width: mWidth, targetX: targetX });
     };
@@ -489,22 +525,18 @@
             if (m.type === 'cute') {
                 m.x += m.speed * m.dir; 
                 if (m.x < 10 || m.x > window.innerWidth - (m.width + 10)) m.dir *= -1;
-                m.el.style.left = `${m.x}px`; 
-                m.el.style.transform = `scaleX(${m.dir})`;
+                m.el.style.left = `${m.x}px`; m.el.style.transform = `scaleX(${m.dir})`;
             } else {
                 if (m.state !== 'at_target') {
                     const dist = m.targetX - m.x;
-                    // 修正抖動：精準鎖定範圍
                     if (Math.abs(dist) > 10) {
                         m.x += (dist > 0 ? 1 : -1) * m.speed;
                         m.el.style.left = `${m.x}px`;
                         m.el.style.transform = `scaleX(${dist > 0 ? -1 : 1})`;
                         m.el.classList.add('monkey-active-pulse');
                     } else {
-                        m.x = m.targetX; 
-                        m.el.style.left = `${m.x}px`;
-                        m.state = 'at_target';
-                        m.el.classList.remove('monkey-active-pulse');
+                        m.x = m.targetX; m.el.style.left = `${m.x}px`;
+                        m.state = 'at_target'; m.el.classList.remove('monkey-active-pulse');
                     }
                 } else {
                     m.hurtTimer++; 
@@ -559,24 +591,36 @@
         up();
 
         if (db && user) {
-            try { const lb = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
-            await addDoc(lb, { name: playerName, score, timestamp: Date.now() }); } catch (e) {}
+            try { 
+                const timestamp = Date.now();
+                const publicLb = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
+                await addDoc(publicLb, { name: playerName, score, timestamp });
+                
+                const localLb = collection(db, 'artifacts', appId, 'users', user.uid, 'localLeaderboard');
+                await addDoc(localLb, { name: playerName, score, timestamp });
+            } catch (e) { console.error(e); }
         }
     };
 
     const loadLeaderboard = () => {
-        if (!db) return;
-        const lb = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
-        onSnapshot(lb, (snap) => {
+        if (!db || !user) return;
+        if (unsubscribeLeaderboard) unsubscribeLeaderboard();
+
+        const coll = leaderboardType === 'public' 
+            ? collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard')
+            : collection(db, 'artifacts', appId, 'users', user.uid, 'localLeaderboard');
+
+        unsubscribeLeaderboard = onSnapshot(coll, (snap) => {
             let list = []; snap.forEach(d => list.push(d.data()));
             list.sort((a, b) => b.score - a.score);
-            const el = document.getElementById('leaderboard'); el.innerHTML = '';
-            list.slice(0, 5).forEach((item, i) => {
+            leaderboardEl.innerHTML = '';
+            list.slice(0, 10).forEach((item, i) => {
                 const li = document.createElement('li'); li.className = "flex justify-between items-center bg-white/40 px-3 py-1.5 rounded-xl border border-white/50 shadow-sm";
                 li.innerHTML = `<span class="font-bold text-emerald-950">#${i+1} ${item.name}</span><span class="font-black text-emerald-600">${item.score}</span>`;
-                el.appendChild(li);
+                leaderboardEl.appendChild(li);
             });
-        });
+            if (list.length === 0) leaderboardEl.innerHTML = '<li class="text-center text-gray-500 py-4">尚無紀錄</li>';
+        }, (err) => console.error(err));
     };
 </script>
 
