@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>溪頭管理員：獼猴驅離行動</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap');
+        
+        body { 
+            font-family: 'Noto Sans TC', sans-serif; 
+            touch-action: manipulation; 
+            margin: 0;
+            overflow: hidden;
+            background-color: #ecfdf5;
+        }
+
+        #game-container {
+            width: 100vw;
+            height: 100dvh;
+            position: relative;
+            background: linear-gradient(to bottom, #bae6fd, #fef3c7);
+            overflow: hidden;
+        }
+
+        .tree {
+            position: absolute;
+            bottom: 64px;
+            width: 90px;
+            height: 75%;
+            background: linear-gradient(90deg, #451a03, #78350f);
+            border-top-left-radius: 45px;
+            border-top-right-radius: 45px;
+            z-index: 5;
+        }
+        .tree-left { left: -30px; }
+        .tree-right { right: -30px; }
+
+        .ground {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 64px;
+            background-color: #15803d;
+            border-top: 8px solid #166534;
+            z-index: 10;
+        }
+
+        .floating-text {
+            position: absolute;
+            pointer-events: none;
+            font-weight: 900;
+            font-size: 1.4rem;
+            z-index: 100;
+            animation: floatUp 0.8s ease-out forwards;
+            text-shadow: 2px 2px 0 white, -2px -2px 0 white;
+            white-space: nowrap;
+            transform: translate(-50%, -50%);
+        }
+
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -220%) scale(1.4); }
+        }
+
+        .tourist-hand {
+            position: absolute;
+            width: 60px;
+            height: 60px;
+            z-index: 35;
+            pointer-events: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 50px;
+            animation: handToss 0.5s ease-in-out forwards;
+            transform: rotate(180deg);
+        }
+
+        @keyframes handToss {
+            0% { top: -80px; opacity: 0; }
+            30% { top: -5px; opacity: 1; }
+            70% { top: -5px; opacity: 1; }
+            100% { top: -80px; opacity: 0; }
+        }
+
+        .difficulty-alert {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(220, 38, 38, 0.95);
+            color: white;
+            padding: 20px 50px;
+            border-radius: 100px;
+            font-weight: 900;
+            font-size: 2rem;
+            z-index: 150;
+            text-align: center;
+            box-shadow: 0 0 30px rgba(220, 38, 38, 0.6);
+            border: 4px solid white;
+            animation: alertFade 2s forwards;
+            pointer-events: none;
+            letter-spacing: 5px;
+        }
+
+        @keyframes alertFade {
+            0% { opacity: 0; transform: translate(-50%, -30%) scale(0.8); }
+            20% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+            80% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -80%); }
+        }
+
+        .tourist-bubble {
+            position: absolute;
+            top: 22%;
+            right: 5%;
+            background: white;
+            padding: 12px 18px;
+            border-radius: 20px;
+            border: 3px solid #ef4444;
+            z-index: 60;
+            font-weight: 900;
+            font-size: 0.9rem;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+            animation: bubbleIn 3.5s forwards;
+            pointer-events: none;
+        }
+
+        @keyframes bubbleIn {
+            0% { opacity: 0; transform: scale(0.5); }
+            10% { opacity: 1; transform: scale(1.05); }
+            85% { opacity: 1; }
+            100% { opacity: 0; transform: translateY(-40px); }
+        }
+
+        .monkey-active-pulse { animation: activePulse 0.4s infinite alternate; }
+        @keyframes activePulse {
+            from { filter: drop-shadow(0 0 1px red); }
+            to { filter: drop-shadow(0 0 10px red); }
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.88);
+            backdrop-filter: blur(10px);
+            border: 2px solid rgba(255, 255, 255, 0.6);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.15);
+        }
+
+        .damage-flash {
+            position: absolute;
+            inset: 0;
+            background-color: rgba(220, 38, 38, 0.4);
+            pointer-events: none;
+            z-index: 80;
+            opacity: 0;
+            transition: opacity 0.1s;
+        }
+
+        .btn-cooldown {
+            pointer-events: none;
+            opacity: 0.6;
+            background-color: #9ca3af !important;
+            border-bottom: none !important;
+        }
+
+        #combo-container {
+            position: absolute;
+            top: 95px;
+            left: 50%;
+            transform: translateX(-50%);
+            text-align: center;
+            z-index: 45;
+            pointer-events: none;
+        }
+        .combo-count {
+            font-size: 3.5rem;
+            font-weight: 900;
+            color: #f59e0b;
+            text-shadow: 4px 4px 0 white;
+            animation: bounce 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        @keyframes bounce {
+            0% { transform: scale(0.7); }
+            100% { transform: scale(1); }
+        }
+
+        .monkey-img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- UI 狀態區 -->
+    <div class="absolute top-0 w-full p-4 flex justify-between items-start z-50">
+        <div class="glass-panel p-2 px-3 rounded-2xl flex flex-col gap-1">
+            <div class="text-[10px] font-black text-red-700 uppercase tracking-widest">遊客安全守護</div>
+            <div id="safety-bar" class="w-32 h-3.5 bg-gray-200 rounded-full overflow-hidden border border-gray-300">
+                <div id="safety-fill" class="h-full bg-blue-500 transition-all duration-300" style="width: 100%;"></div>
+            </div>
+        </div>
+        
+        <div class="text-right">
+            <div class="glass-panel px-4 py-1.5 rounded-2xl inline-block">
+                <div class="text-[10px] font-bold text-emerald-800">沒收總件數</div>
+                <div id="score-display" class="text-2xl font-black text-emerald-600 leading-none">0</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Combo 計數 -->
+    <div id="combo-container" class="hidden">
+        <div id="combo-number" class="combo-count">0</div>
+        <div class="text-[14px] font-black text-amber-600 uppercase tracking-tighter">COMBO</div>
+    </div>
+
+    <!-- 遊戲場景 -->
+    <div id="world" class="absolute inset-0">
+        <div class="tree tree-left"></div>
+        <div class="tree tree-right"></div>
+        <div class="ground"></div>
+        <div id="entities"></div>
+    </div>
+
+    <div id="damage-overlay" class="damage-flash"></div>
+
+    <!-- 覆蓋層 -->
+    <div id="overlay" class="absolute inset-0 bg-black/75 flex items-center justify-center z-[200] p-6 backdrop-blur-md">
+        <!-- 開始 -->
+        <div id="start-screen" class="glass-panel p-8 rounded-[2.5rem] border-4 border-emerald-600 max-w-sm w-full text-center">
+            <div class="text-6xl mb-4">🐒</div>
+            <h1 class="text-3xl font-black text-emerald-900 mb-2 leading-tight">溪頭獼猴大作戰</h1>
+            <p class="text-sm text-gray-700 mb-6 font-bold leading-relaxed">
+                管理員你好！遊客正在違法餵食。<br>
+                點擊沒收掉落的食物。<br>
+                <span class="text-emerald-700 font-black">別讓猴子習慣搶食，維持森林秩序！</span><br>
+                發現猴子靠近遊客區，請立即點擊「驅離」。
+            </p>
+            <input type="text" id="player-name" placeholder="管理員代號" class="w-full mb-4 px-4 py-4 rounded-2xl border-2 border-emerald-200 focus:outline-none focus:border-emerald-600 text-center font-bold shadow-inner">
+            <button onclick="startGame()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xl py-5 rounded-2xl shadow-xl transform active:scale-95 transition-all border-b-4 border-emerald-800">
+                執行守護任務
+            </button>
+        </div>
+
+        <!-- 結束 -->
+        <div id="game-over-screen" class="hidden glass-panel p-6 rounded-[2.5rem] border-4 border-emerald-600 max-w-sm w-full text-center">
+            <div class="text-5xl mb-3">🌿</div>
+            <h1 class="text-2xl font-black text-emerald-900 mb-2">守護行動結束</h1>
+            <div class="bg-emerald-50 border-2 border-emerald-100 rounded-2xl p-4 mb-4 text-left">
+                <p class="text-emerald-800 text-sm font-black leading-relaxed">
+                    📢 生態宣導：<br>
+                    <span class="font-bold text-gray-700">禁止餵食野生動物，你手上的食物對他們而言並不健康，甚至會養成猴猴們壞習慣甚至搶食物。</span>
+                </p>
+            </div>
+            <p class="text-gray-700 mb-4 font-bold">沒收成果：<span id="final-score" class="text-3xl text-red-600">0</span> 份食物</p>
+            <div class="bg-white/50 rounded-2xl p-3 mb-4 border border-white/60">
+                <h3 class="text-[10px] font-black text-emerald-900 mb-2 uppercase tracking-widest border-b border-emerald-200 pb-1">管理員榮譽榜</h3>
+                <ul id="leaderboard" class="text-left text-[11px] space-y-1">
+                    <li class="text-center py-2 text-gray-400 italic">載入紀錄中...</li>
+                </ul>
+            </div>
+            <button id="restart-btn" onclick="startGame()" class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-black text-xl py-4 rounded-2xl shadow-xl transform active:scale-95 transition-all border-b-4 border-emerald-900">
+                重新開始
+            </button>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+    import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+    import { getFirestore, collection, addDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+    /* =========================================================
+       🐒 獼猴圖片與檔名置換區
+       請將您的圖檔與此 HTML 放在同一個資料夾，並在此調整檔名
+       =========================================================
+    */
+    const MONKEY_CONFIG = {
+        normal: 'goodmonkey.svg', // 正常狀態猴子
+        bad: 'badmonkey.svg'      // 變壞搶食猴子
+    };
+    /* ========================================================= */
+
+    // Firebase 整合
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'xitou-monkey-v16';
+    let db, auth, user;
+
+    const initFirebase = async () => {
+        if (typeof __firebase_config !== 'undefined') {
+            const app = initializeApp(JSON.parse(__firebase_config));
+            auth = getAuth(app);
+            db = getFirestore(app);
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+                await signInAnonymously(auth);
+            }
+            onAuthStateChanged(auth, (u) => { user = u; loadLeaderboard(); });
+        }
+    };
+    initFirebase();
+
+    // 音訊
+    let synth, loop;
+    const initAudio = async () => {
+        await Tone.start();
+        synth = new Tone.PolySynth(Tone.Synth).toDestination();
+        synth.set({ envelope: { attack: 0.05, release: 0.6 }, volume: -18 });
+        loop = new Tone.Loop(time => {
+            const notes = ["C3", "E3", "G3", "B3"];
+            synth.triggerAttackRelease(notes[Math.floor(Math.random()*notes.length)], "16n", time);
+        }, "8n");
+    };
+
+    const playSfx = (type) => {
+        if(!synth) return;
+        if(type === 'catch') { const s = new Tone.Synth().toDestination(); s.triggerAttackRelease("C6", "16n"); }
+        if(type === 'alert') { const s = new Tone.MetalSynth().toDestination(); s.triggerAttackRelease("C2", "4n"); }
+        if(type === 'damage') { const s = new Tone.NoiseSynth().toDestination(); s.triggerAttackRelease("16n"); }
+    };
+
+    // 核心變數
+    let score = 0, safety = 100, isPlaying = false, combo = 0, currentDifficultyLevel = 1;
+    let spawnTimer, loopTimer, touristTimer, playerName = "管理員";
+    let lastLevelUpScore = 0;
+    let foods = [], monkeys = [];
+    
+    const entities = document.getElementById('entities'), scoreText = document.getElementById('score-display');
+    const safetyFill = document.getElementById('safety-fill'), damageOverlay = document.getElementById('damage-overlay');
+    const comboContainer = document.getElementById('combo-container'), comboNumber = document.getElementById('combo-number');
+    const restartBtn = document.getElementById('restart-btn');
+
+    // 輔助函式：處理檔名空白並生成 img 標籤
+    const getMonkeyHTML = (filename, alt) => {
+        const encodedPath = encodeURIComponent(filename).replace(/%2F/g, '/');
+        return `<img src="${encodedPath}" class="monkey-img" alt="${alt}" onerror="this.style.display='none';this.parentNode.innerHTML='🐒'">`;
+    };
+
+    const FOOD_ASSETS = [
+        { name: '吐司', svg: `<svg viewBox="0 0 100 100"><rect x="25" y="30" width="50" height="50" rx="5" fill="#fef3c7" stroke="#b45309" stroke-width="3"/><path d="M 25 40 Q 50 20 75 40" fill="#fef3c7" stroke="#b45309" stroke-width="3"/></svg>` },
+        { name: '餅乾', svg: `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="35" fill="#d97706"/><circle cx="35" cy="40" r="4" fill="#451a03"/><circle cx="65" cy="45" r="4" fill="#451a03"/><circle cx="50" cy="65" r="4" fill="#451a03"/><circle cx="45" cy="50" r="3" fill="#451a03"/></svg>` },
+        { name: '麵包', svg: `<svg viewBox="0 0 100 100"><path d="M 20 60 Q 50 30 80 60 Q 50 90 20 60" fill="#d97706" stroke="#92400e" stroke-width="3"/><path d="M 35 55 L 45 65 M 50 50 L 60 60 M 65 45 L 75 55" stroke="#92400e" stroke-width="2"/></svg>` },
+        { name: '蘋果', svg: `<svg viewBox="0 0 100 100"><circle cx="50" cy="55" r="35" fill="#ef4444"/><path d="M 50 20 L 50 10" stroke="#78350f" stroke-width="5"/><path d="M 50 15 Q 65 5 60 20" fill="#22c55e"/></svg>` },
+        { name: '零食包', svg: `<svg viewBox="0 0 100 100"><rect x="20" y="25" width="60" height="60" fill="#3b82f6" stroke="#1e3a8a" stroke-width="3"/><rect x="30" y="40" width="40" height="30" fill="#fbbf24"/><circle cx="50" cy="55" r="8" fill="#ef4444"/></svg>` }
+    ];
+
+    window.startGame = async () => {
+        if(!synth) await initAudio();
+        playerName = document.getElementById('player-name').value.trim() || "無名管理員";
+        score = 0; safety = 100; combo = 0; currentDifficultyLevel = 1; lastLevelUpScore = 0;
+        isPlaying = true; foods = []; monkeys = []; entities.innerHTML = '';
+        document.getElementById('overlay').classList.add('hidden');
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('game-over-screen').classList.add('hidden');
+        comboContainer.classList.add('hidden');
+        updateUI();
+        for(let i=0; i<4; i++) spawnMonkey('cute');
+        loop.interval = "8n"; loop.start(); Tone.Transport.start();
+        startTimers();
+    };
+
+    const startTimers = () => {
+        clearInterval(loopTimer); clearInterval(touristTimer); clearTimeout(spawnTimer);
+        loopTimer = setInterval(update, 20);
+        touristTimer = setInterval(() => { if(isPlaying && Math.random() > 0.6) spawnTouristBubble(); }, 12000);
+        const scheduleSpawn = () => {
+            if(!isPlaying) return;
+            spawnFood();
+            if (currentDifficultyLevel >= 3 && Math.random() > 0.5) setTimeout(spawnFood, 300);
+            let baseInt = 2500 / (1 + (currentDifficultyLevel - 1) * 0.25);
+            spawnTimer = setTimeout(scheduleSpawn, Math.max(250, baseInt));
+        };
+        scheduleSpawn();
+    };
+
+    const spawnTouristBubble = () => {
+        const b = document.createElement('div');
+        b.className = 'tourist-bubble'; b.innerText = '「他看起來很餓欸為什麼不可以？」';
+        document.getElementById('game-container').appendChild(b);
+        let count = 0; 
+        const burstCount = 2 + Math.floor(currentDifficultyLevel/3);
+        const int = setInterval(() => { if(count < burstCount && isPlaying) { spawnFood(); count++; } else clearInterval(int); }, 300);
+        setTimeout(() => { if(b.parentNode) b.remove(); }, 3500);
+    };
+
+    const checkDifficulty = () => {
+        if (score > 0 && score % 25 === 0 && score !== lastLevelUpScore) {
+            lastLevelUpScore = score;
+            currentDifficultyLevel++;
+            const a = document.createElement('div'); a.className = 'difficulty-alert'; a.innerText = "難度提升";
+            document.getElementById('game-container').appendChild(a);
+            playSfx('alert');
+            setTimeout(() => { if(a.parentNode) a.remove(); }, 1800);
+        }
+    };
+
+    const spawnFood = () => {
+        if(!isPlaying) return;
+        const id = Math.random().toString(36).substr(2, 9), x = 60 + Math.random() * (window.innerWidth - 120), y = -70;
+        const foodType = FOOD_ASSETS[Math.floor(Math.random() * FOOD_ASSETS.length)];
+        const hand = document.createElement('div'); hand.className = 'tourist-hand'; hand.style.left = `${x-10}px`; hand.innerText = '🖐️';
+        entities.appendChild(hand);
+        
+        setTimeout(() => {
+            if(!isPlaying) return;
+            const el = document.createElement('div');
+            el.className = 'absolute w-14 h-14 cursor-pointer z-40 transition-transform active:scale-75 drop-shadow-md';
+            el.style.left = `${x}px`; el.style.top = `${y}px`; el.innerHTML = foodType.svg;
+            const catchFood = (e) => {
+                if(!isPlaying) return;
+                const cx = e.touches ? e.touches[0].clientX : e.clientX, cy = e.touches ? e.touches[0].clientY : e.clientY;
+                e.stopPropagation(); e.preventDefault();
+                const idx = foods.findIndex(f => f.id === id);
+                if (idx > -1) {
+                    foods[idx].el.remove(); foods.splice(idx, 1); score++; combo++;
+                    checkDifficulty(); updateComboUI(); playSfx('catch');
+                    showText(combo >= 5 ? "猴塞雷！" : `沒收${foodType.name}`, cx, cy, combo >= 5 ? "text-emerald-700 font-black scale-110" : "text-emerald-600");
+                    updateUI();
+                }
+            };
+            el.addEventListener('mousedown', catchFood); el.addEventListener('touchstart', catchFood);
+            entities.appendChild(el);
+            const spd = (3.5 + Math.random() * 2.5) * (1 + (currentDifficultyLevel - 1) * 0.15);
+            foods.push({ id, x, y, el, speed: spd });
+        }, 300);
+        setTimeout(() => { if(hand.parentNode) hand.remove(); }, 500);
+    };
+
+    const spawnMonkey = (type, forcedX = null) => {
+        const id = Math.random().toString(36).substr(2, 9), x = forcedX !== null ? forcedX : (40 + Math.random() * (window.innerWidth - 80));
+        const el = document.createElement('div');
+        const mWidth = type === 'bold' ? 95 : 85;
+        
+        el.className = `absolute bottom-16 z-20 transition-opacity duration-300 cursor-pointer overflow-hidden`;
+        el.style.width = mWidth + 'px';
+        el.style.height = mWidth + 'px';
+        el.style.left = `${x}px`; 
+        el.innerHTML = type === 'cute' ? getMonkeyHTML(MONKEY_CONFIG.normal, '🐒') : getMonkeyHTML(MONKEY_CONFIG.bad, '👹');
+        
+        // 邊界目標鎖定，杜絕抖動
+        const targetX = x < window.innerWidth / 2 ? 5 : window.innerWidth - (mWidth + 5);
+
+        if (type === 'bold') {
+            const drive = (e) => {
+                if(!isPlaying) return;
+                const cx = e.touches ? e.touches[0].clientX : e.clientX, cy = e.touches ? e.touches[0].clientY : e.clientY;
+                e.preventDefault();
+                const idx = monkeys.findIndex(m => m.id === id);
+                if (idx > -1) { 
+                    showText("驅離成功", cx, cy, "text-blue-600 font-black"); 
+                    monkeys[idx].el.remove(); monkeys.splice(idx, 1); 
+                    score += 5; updateUI(); 
+                }
+            };
+            el.addEventListener('mousedown', drive); el.addEventListener('touchstart', drive);
+        }
+        entities.appendChild(el);
+        const spd = type === 'cute' ? (0.8 + Math.random()) : (1.4 + (currentDifficultyLevel - 1) * 0.2);
+        monkeys.push({ id, x, el, type, dir: Math.random() > 0.5 ? 1 : -1, speed: spd, hurtTimer: 0, state: 'walking', width: mWidth, targetX: targetX });
+    };
+
+    function update() {
+        if(!isPlaying) return;
+        const groundY = window.innerHeight - 80;
+        for (let i = foods.length - 1; i >= 0; i--) {
+            const f = foods[i]; f.y += f.speed; f.el.style.top = `${f.y}px`;
+            if (f.y > groundY) { 
+                f.el.remove(); foods.splice(i, 1); 
+                spawnMonkey('bold', f.x); 
+                combo = 0; updateComboUI(); 
+                showText("搶食發生！", f.x, groundY - 40, "text-red-500 font-bold text-xs"); 
+            }
+        }
+        monkeys.forEach(m => {
+            if (m.type === 'cute') {
+                m.x += m.speed * m.dir; 
+                if (m.x < 10 || m.x > window.innerWidth - (m.width + 10)) m.dir *= -1;
+                m.el.style.left = `${m.x}px`; 
+                m.el.style.transform = `scaleX(${m.dir})`;
+            } else {
+                if (m.state !== 'at_target') {
+                    const dist = m.targetX - m.x;
+                    // 核心修正：加入 10px 緩衝區並強制座標對齊
+                    if (Math.abs(dist) > 10) {
+                        m.x += (dist > 0 ? 1 : -1) * m.speed;
+                        m.el.style.left = `${m.x}px`;
+                        m.el.style.transform = `scaleX(${dist > 0 ? -1 : 1})`;
+                        m.el.classList.add('monkey-active-pulse');
+                    } else {
+                        // 到達目標，鎖定座標並停止位移
+                        m.x = m.targetX; 
+                        m.el.style.left = `${m.x}px`;
+                        m.state = 'at_target';
+                        m.el.classList.remove('monkey-active-pulse');
+                    }
+                } else {
+                    m.hurtTimer++; 
+                    const freq = Math.max(12, 40 / currentDifficultyLevel);
+                    if (m.hurtTimer % Math.floor(freq) === 0) {
+                        takeDamage(2.0 * (1 + (currentDifficultyLevel - 1) * 0.08)); 
+                        m.el.style.transform = `scale(1.1) scaleX(${m.x < window.innerWidth / 2 ? -1 : 1})`;
+                        setTimeout(() => { if(m.el) m.el.style.transform = `scale(1.0) scaleX(${m.x < window.innerWidth / 2 ? -1 : 1})`; }, 100);
+                    }
+                }
+            }
+        });
+    }
+
+    const takeDamage = (amt) => {
+        safety -= amt; updateUI(); playSfx('damage');
+        damageOverlay.style.opacity = '1'; setTimeout(() => damageOverlay.style.opacity = '0', 80);
+        if (safety <= 0) endGame();
+    };
+
+    const updateUI = () => {
+        scoreText.innerText = score;
+        safetyFill.style.width = `${Math.max(0, safety)}%`;
+        safetyFill.className = `h-full transition-all duration-300 ${safety < 30 ? 'bg-red-600' : safety < 60 ? 'bg-amber-500' : 'bg-blue-500'}`;
+    };
+
+    const updateComboUI = () => {
+        if (combo >= 2) {
+            comboContainer.classList.remove('hidden'); comboNumber.innerText = combo;
+            comboNumber.classList.remove('combo-count'); void comboNumber.offsetWidth; comboNumber.classList.add('combo-count');
+        } else comboContainer.classList.add('hidden');
+    };
+
+    const showText = (text, x, y, color) => {
+        const t = document.createElement('div'); t.className = `floating-text ${color}`; t.innerText = text;
+        t.style.left = `${x}px`; t.style.top = `${y}px`; document.getElementById('game-container').appendChild(t);
+        setTimeout(() => { if(t.parentNode) t.remove(); }, 800);
+    };
+
+    const endGame = async () => {
+        isPlaying = false; clearInterval(loopTimer); clearInterval(touristTimer); clearTimeout(spawnTimer);
+        Tone.Transport.stop(); loop.stop();
+        document.getElementById('final-score').innerText = score;
+        document.getElementById('overlay').classList.remove('hidden');
+        document.getElementById('game-over-screen').classList.remove('hidden');
+        
+        let cd = 2; restartBtn.classList.add('btn-cooldown');
+        const up = () => {
+            if (cd > 0) { restartBtn.innerText = `稍候... (${cd}s)`; cd--; setTimeout(up, 1000); }
+            else { restartBtn.classList.remove('btn-cooldown'); restartBtn.innerText = "重新開始"; }
+        };
+        up();
+
+        if (db && user) {
+            try { const lb = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
+            await addDoc(lb, { name: playerName, score, timestamp: Date.now() }); } catch (e) {}
+        }
+    };
+
+    const loadLeaderboard = () => {
+        if (!db) return;
+        const lb = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
+        onSnapshot(lb, (snap) => {
+            let list = []; snap.forEach(d => list.push(d.data()));
+            list.sort((a, b) => b.score - a.score);
+            const el = document.getElementById('leaderboard'); el.innerHTML = '';
+            list.slice(0, 5).forEach((item, i) => {
+                const li = document.createElement('li'); li.className = "flex justify-between items-center bg-white/40 px-3 py-1.5 rounded-xl border border-white/50 shadow-sm";
+                li.innerHTML = `<span class="font-bold text-emerald-950">#${i+1} ${item.name}</span><span class="font-black text-emerald-600">${item.score}</span>`;
+                el.appendChild(li);
+            });
+        });
+    };
+</script>
+
+</body>
+</html>
